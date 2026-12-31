@@ -39,6 +39,7 @@ def _whisper(size):
         if size not in _models:
             from faster_whisper import WhisperModel
 
+            _models.clear()  # keep at most one Whisper model resident in RAM
             print(f"speech: loading faster-whisper '{size}' (first use downloads it)")
             _models[size] = WhisperModel(size, device="auto", compute_type="int8")
         return _models[size]
@@ -48,12 +49,15 @@ LOCAL_TIMEOUT_S = 600  # a first use also downloads the model
 # One recognition at a time: the model already uses every core, and a burst of
 # uploads would otherwise run them all at once and make each one slower.
 _local_turn = None
+_local_turn_loop = None
 
 
 async def _local_slot(audio, suffix, size, language):
-    global _local_turn
-    if _local_turn is None:
+    global _local_turn, _local_turn_loop
+    loop = asyncio.get_running_loop()
+    if _local_turn is None or _local_turn_loop is not loop:
         _local_turn = asyncio.Semaphore(1)
+        _local_turn_loop = loop
     async with _local_turn:
         try:
             return await asyncio.wait_for(asyncio.to_thread(_local_transcribe, audio, suffix, size, language), LOCAL_TIMEOUT_S)
@@ -62,7 +66,8 @@ async def _local_slot(audio, suffix, size, language):
 
 
 def _local_transcribe(audio, suffix, size, language):
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
+    fsutil.private_dir(config.HOME)
+    with tempfile.NamedTemporaryFile(suffix=suffix, dir=config.HOME, delete=False) as f:
         f.write(audio)
         name = f.name
     try:

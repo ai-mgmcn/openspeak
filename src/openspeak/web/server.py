@@ -73,7 +73,12 @@ async def only_our_page(request: Request, call_next):
     """Who may use this server: our own page, on this machine."""
     # DNS rebinding: a web page can't reach this server through a hostname it
     # controls. `openspeak --host` adds the host you chose.
-    host = (request.headers.get("host") or "").rsplit(":", 1)[0]
+    raw_host = request.headers.get("host") or ""
+    if raw_host.startswith("["):
+        end = raw_host.find("]")
+        host = raw_host[: end + 1] if end != -1 else raw_host
+    else:
+        host = raw_host.rsplit(":", 1)[0]
     if allowed_hosts and host not in allowed_hosts:
         return JSONResponse({"error": "host not allowed"}, status_code=403)
     # Cross-site request forgery: any web page can make the browser POST here
@@ -87,7 +92,7 @@ async def only_our_page(request: Request, call_next):
     # Clickjacking: no other site may show this page in a frame and steer clicks on it.
     # Our own page may: it shows the report in one.
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
-    response.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
+    response.headers["Content-Security-Policy"] = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
     return response
 
 
@@ -478,6 +483,8 @@ async def repair(sid: str):
         if s:
             await s.settled()  # being put away right now
         fixed, added = await complete(config.load(), path, on_stage)
+        if not any(r.get("kind") == "session_end" for r in log.read(path)):
+            log.append(path, {"kind": "session_end", "at": log.now()})
         report.build(path)
         return {"regraded": fixed, "added": added, **_outcome(path)}
 

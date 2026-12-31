@@ -2,6 +2,7 @@
 
 import contextlib
 import os
+import threading
 
 
 def pid_alive(pid):
@@ -32,8 +33,8 @@ def private_dir(path):
 
 def write_private(path, text):
     """Write a text file only its owner can read (keys, transcripts, reports)."""
-    # Written beside it and moved over: someone reading it meanwhile gets the old file or the new, never half.
-    tmp = f"{path}.{os.getpid()}.tmp"
+    # Per-pid and per-thread temp name avoids collisions under concurrent writes.
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)

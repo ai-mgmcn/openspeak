@@ -754,6 +754,7 @@ function openMic() {
       if (!S || S.ending) { stream.getTracks().forEach((t) => t.stop()); return false; } // left while the browser asked
       V.stream = stream;
       V.ctx = new AudioContext();
+      if (V.ctx.state === "suspended") V.ctx.resume().catch(() => {});
       V.analyser = V.ctx.createAnalyser();
       V.analyser.fftSize = 1024;
       V.ctx.createMediaStreamSource(stream).connect(V.analyser);
@@ -1173,6 +1174,7 @@ async function testConnection() {
   const result = (state, text) => { out.className = "test " + state; out.textContent = text; };
   result("busy", T.testing);
   const models = [...new Set([cfg.llm.chat_model, cfg.llm.grader_model].filter(Boolean))];
+  if (!models.length) { result("bad", "✗ No model selected"); return; }
   try {
     for (const model of models) await api("/api/test", { body: { base_url: cfg.llm.base_url, api_key: $("#apiKey").value, model } });
     result("ok", T.testOk);

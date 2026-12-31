@@ -198,7 +198,13 @@ def _foreign_scripts(langs):
     """Scripts of the learner's own language that the target never uses."""
     if not langs:
         return set()
-    return _scripts(langs["native"]["native"]) - _scripts(langs["target"]["native"])
+    native = _scripts(langs["native"]["native"])
+    target = _scripts(langs["target"]["native"])
+    if langs["native"].get("id") == "ja":
+        native |= {"HIRAGANA", "KATAKANA"}
+    if langs["target"].get("id") == "ja":
+        target |= {"HIRAGANA", "KATAKANA"}
+    return native - target
 
 
 def _bare(text):

@@ -48,6 +48,9 @@ class TestNormalize:
     def test_own_language_words_are_not_mistakes(self):
         out = grading.normalize({"verdict": "errors", "errors": [self.error(original="I want 退房")]}, EN_ZH)
         assert out["errors"] == [] and out["verdict"] == "clean"
+        en_ja = {"target": resolve("en"), "native": resolve("ja"), "report": resolve("ja")}
+        out_ja = grading.normalize({"verdict": "errors", "errors": [self.error(original="I want チェックイン")]}, en_ja)
+        assert out_ja["errors"] == [] and out_ja["verdict"] == "clean"
 
     def test_repairs_bad_fields(self):
         out = grading.normalize({"verdict": "great", "errors": [self.error(severity="HUGE"), "junk", {}]})

@@ -11,7 +11,7 @@ import asyncio
 import json
 
 from ..ai import client, prompts
-from ..ai.grading import call, grade, models, timeout_for
+from ..ai.grading import call, gate, grade, max_concurrent, models, timeout_for
 from ..languages import label
 from . import sessionlog as log
 
@@ -86,13 +86,16 @@ async def _summary(cfg, path, langs):
         "errors_by_severity": sev,
         "examples_by_type": examples,
     }
-    raw = await call(
-        cfg,
-        [{"role": "system", "content": prompts.summary_system(langs)},
+    g = gate()
+    async with g.slots(max_concurrent(cfg)):
+        await g.partner_idle()
+        raw = await call(
+            cfg,
+            [{"role": "system", "content": prompts.summary_system(langs)},
          {"role": "user", "content": "Session data:\n" + json.dumps(digest, ensure_ascii=False)
           + f"\n\nWrite the debrief in {label(langs['report'])}."}],
-        timeout=timeout_for(cfg, "finish_timeout"), model=models(cfg)[0],
-    )
+            timeout=timeout_for(cfg, "finish_timeout"), model=models(cfg)[0],
+        )
     data = client.parse_json(raw)
 
     def as_list(v):
@@ -111,15 +114,18 @@ async def _vocab_batch(cfg, langs, batch, corrections, natives):
     turns = sorted({r.get("turn", 0) for r in batch})
     corr = [c for t in turns for c in corrections.get(t, [])]
     nat = [n for t in turns for n in natives.get(t, [])]
-    raw = await call(
-        cfg,
-        [{"role": "system", "content": prompts.vocab_system(langs)},
+    g = gate()
+    async with g.slots(max_concurrent(cfg)):
+        await g.partner_idle()
+        raw = await call(
+            cfg,
+            [{"role": "system", "content": prompts.vocab_system(langs)},
          {"role": "user", "content": "Transcript:\n" + "\n".join(lines)
           + "\n\nCorrections logged:\n" + ("\n".join(corr) or "(none)")
           + "\n\nNative-speaker rewrites:\n" + ("\n".join(nat) or "(none)")
           + f"\n\nGlosses and notes in {label(langs['report'])}."}],
-        timeout=timeout_for(cfg, "finish_timeout"), model=models(cfg)[0],
-    )
+            timeout=timeout_for(cfg, "finish_timeout"), model=models(cfg)[0],
+        )
     items = []
     for it in client.parse_json(raw).get("items") or []:
         term = client.text(it.get("term")) if isinstance(it, dict) else ""

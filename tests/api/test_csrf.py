@@ -97,6 +97,11 @@ def test_reading_is_still_allowed(api):
     assert api.get("/api/history", headers=EVIL).status_code == 200
 
 
+def test_ipv6_loopback_host_is_allowed(api):
+    assert api.get("/api/history", headers={"host": "[::1]"}).status_code == 200
+    assert api.get("/api/history", headers={"host": "[::1]:8765"}).status_code == 200
+
+
 class TestJsonBodies:
     """Second layer, for clients that send neither header: JSON only if sent as JSON."""
 
